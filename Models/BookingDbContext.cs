@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace UP01_Chernenkaya_Book.Models;
@@ -49,12 +50,19 @@ public partial class BookingDbContext : DbContext
         }
     }
 
+    private static string? _cachedConnectionString;
+
     private static string GetConnectionString()
     {
         var env = Environment.GetEnvironmentVariable("BOOKING_CONNECTION_STRING");
         if (!string.IsNullOrWhiteSpace(env))
         {
             return env;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_cachedConnectionString))
+        {
+            return _cachedConnectionString;
         }
 
         try
@@ -64,14 +72,36 @@ public partial class BookingDbContext : DbContext
             if (ar.AsyncWaitHandle.WaitOne(300))
             {
                 tcp.EndConnect(ar);
-                return "Server=127.0.0.1,1433;Database=DB_Chernenkaya_Booking;User Id=sa;Password=YourStrong@Passw0rd!;TrustServerCertificate=True;";
+                _cachedConnectionString = "Server=127.0.0.1,1433;Database=DB_Chernenkaya_Booking;User Id=sa;Password=YourStrong@Passw0rd!;TrustServerCertificate=True;";
+                return _cachedConnectionString;
             }
         }
         catch
         {
         }
 
-        return "Server=.;Database=DB_Chernenkaya_Booking;Trusted_Connection=True;TrustServerCertificate=True;";
+        var localCandidates = new[]
+        {
+            "Server=(localdb)\\MSSQLLocalDB;Database=DB_Chernenkaya_Booking;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=4;",
+            "Server=.;Database=DB_Chernenkaya_Booking;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=1;",
+            "Server=.\\SQLEXPRESS;Database=DB_Chernenkaya_Booking;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=1;"
+        };
+
+        foreach (var candidate in localCandidates)
+        {
+            try
+            {
+                using var conn = new SqlConnection(candidate);
+                conn.Open();
+                _cachedConnectionString = candidate;
+                return _cachedConnectionString;
+            }
+            catch
+            {
+            }
+        }
+
+        return "Server=(localdb)\\MSSQLLocalDB;Database=DB_Chernenkaya_Booking;Trusted_Connection=True;TrustServerCertificate=True;";
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
